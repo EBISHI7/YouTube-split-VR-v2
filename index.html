@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <title>YouTube Split View VR</title>
+  <style>
+    :root { color-scheme: dark; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; color: #fff; }
+    body { min-height: 100svh; }
+    button, input { font: inherit; }
+    #stage { position: fixed; inset: 0; display: grid; grid-template-columns: 1fr 1fr; background: #000; overflow: hidden; }
+    .pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #000; }
+    .player-host {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      transform: translate(var(--pan-x, 0%), var(--pan-y, 0%)) scale(var(--zoom, 1));
+      transform-origin: center center;
+      filter: brightness(var(--brightness, 100%));
+      will-change: transform, filter;
+    }
+    .player-host iframe { width: 100% !important; height: 100% !important; border: 0; }
+    #centerDivider {
+      position: fixed; z-index: 2; pointer-events: none; top: 0; bottom: 0; left: 50%;
+      width: 2px; transform: translateX(-50%); background: #777;
+    }
+    #setup, #controls {
+      position: fixed; z-index: 5; left: 50%; transform: translateX(-50%);
+      width: min(94vw, 760px); border: 1px solid #555; border-radius: 16px;
+      background: rgba(20,20,20,.97); box-shadow: 0 8px 30px rgba(0,0,0,.5);
+    }
+    #setup { top: 50%; transform: translate(-50%, -50%); padding: 18px; }
+    h1 { font-size: 20px; margin: 0 0 8px; }
+    p { color: #c9c9c9; font-size: 13px; line-height: 1.55; margin: 0 0 13px; }
+    #youtubeUrl {
+      width: 100%; height: 46px; border: 1px solid #666; border-radius: 10px;
+      padding: 0 12px; background: #090909; color: #fff; font-size: 16px;
+    }
+    button {
+      min-height: 40px; border: 0; border-radius: 10px; padding: 0 12px;
+      color: #fff; background: #303030; font-size: 13px; font-weight: 650;
+    }
+    button.primary { background: #d92727; }
+    button:disabled { opacity: .45; }
+    .row { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+    .row button { flex: 1; }
+    #controls {
+      bottom: max(10px, env(safe-area-inset-bottom)); padding: 9px;
+      max-height: min(78svh, 560px); overflow-y: auto; overscroll-behavior: contain;
+    }
+    #controls.hidden { display: none; }
+    #controls .control-row { display: flex; align-items: center; gap: 6px; }
+    #controls .control-row button { flex: 1; min-width: 0; padding: 0 7px; white-space: nowrap; }
+    #status { margin-top: 7px; text-align: center; color: #bbb; font-size: 11px; line-height: 1.4; }
+    #showControls {
+      display: none; position: fixed; z-index: 6; right: 10px; top: max(10px, env(safe-area-inset-top));
+      min-height: 36px; padding: 0 11px; opacity: .85;
+    }
+    #hint {
+      position: fixed; z-index: 2; left: 50%; top: 10px; transform: translateX(-50%);
+      padding: 5px 9px; border-radius: 8px; background: rgba(0,0,0,.62);
+      color: #aaa; font-size: 11px; white-space: nowrap; pointer-events: none;
+    }
+    #rotateNotice {
+      display: none; position: fixed; z-index: 8; inset: 0; background: rgba(0,0,0,.96);
+      align-items: center; justify-content: center; text-align: center; padding: 24px;
+    }
+    #rotateNotice.active { display: flex; }
+    #rotateNotice .message { max-width: 320px; }
+    #rotateNotice strong { display: block; font-size: 21px; margin: 12px 0 8px; }
+    #rotateNotice p { margin: 0; }
+    #settingsPanel { margin-top: 8px; padding-top: 9px; border-top: 1px solid #444; }
+    #settingsPanel.hidden { display: none; }
+    .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .setting-card { min-width: 0; padding: 9px; border: 1px solid #444; border-radius: 10px; background: #101010; }
+    .setting-card h2 { font-size: 12px; margin: 0 0 7px; color: #eee; }
+    .setting { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 8px; margin: 7px 0; }
+    .setting label { font-size: 11px; color: #ccc; }
+    .setting output { font-size: 11px; color: #fff; font-variant-numeric: tabular-nums; }
+    .setting input[type="range"] { grid-column: 1 / -1; width: 100%; margin: 1px 0; accent-color: #e33; min-height: 22px; }
+    .settings-actions { display: flex; gap: 8px; margin-top: 8px; }
+    .settings-actions button { flex: 1; }
+    .note { margin: 8px 2px 0; font-size: 10px; color: #aaa; }
+    @media (orientation: portrait) { #rotateNotice.active { display: flex; } }
+    @media (orientation: landscape) {
+      #setup { width: min(76vw, 650px); }
+      #controls { width: min(92vw, 820px); }
+      #controls .control-row button { font-size: 12px; }
+    }
+    @media (max-width: 560px) {
+      .settings-grid { grid-template-columns: 1fr 1fr; gap: 6px; }
+      .setting-card { padding: 7px; }
+      #controls .control-row { flex-wrap: wrap; }
+      #controls .control-row button { flex: 1 1 28%; }
+    }
+  </style>
+</head>
+<body>
+  <main id="stage" aria-label="左右に同じ動画を表示">
+    <section class="pane"><div id="playerLeft" class="player-host"></div></section>
+    <section class="pane"><div id="playerRight" class="player-host"></div></section>
+  </main>
+  <div id="centerDivider" aria-hidden="true"></div>
+  <div id="hint">左右に同じ動画を表示中</div>
+
+  <div id="rotateNotice" aria-live="polite">
+    <div class="message">
+      <div style="font-size:42px">↻</div>
+      <strong>スマホを横向きにしてください</strong>
+      <p>VRゴーグルに入れる前に、画面の向きを横向きにしてください。</p>
+    </div>
+  </div>
+
+  <section id="setup">
+    <h1>YouTube Split View VR</h1>
+    <p>同じYouTube動画を左右に並べて表示します。スマホを横向きにしてご利用ください。</p>
+    <input id="youtubeUrl" type="url" inputmode="url" autocomplete="url" placeholder="YouTubeのURLを貼り付け">
+    <div class="row"><button id="loadBtn" class="primary">動画を読み込む</button></div>
+    <p id="setupMessage" style="margin:10px 2px 0">通常の公開動画に対応。再生にはインターネット接続が必要です。</p>
+  </section>
+
+  <section id="controls" class="hidden" aria-label="再生・画面調整">
+    <div class="control-row">
+      <button id="playBtn" class="primary">▶ 再生</button>
+      <button id="pauseBtn">一時停止</button>
+      <button id="backBtn">−10秒</button>
+      <button id="forwardBtn">＋10秒</button>
+      <button id="audioBtn">音声 ON</button>
+      <button id="adjustBtn">画面調整</button>
+      <button id="hideBtn">隠す</button>
+    </div>
+
+    <div id="settingsPanel" class="hidden">
+      <div class="settings-grid">
+        <div class="setting-card">
+          <h2>左右共通</h2>
+          <div class="setting">
+            <label for="zoomRange">映像の拡大・縮小</label><output id="zoomValue">100%</output>
+            <input id="zoomRange" type="range" min="100" max="220" step="5" value="100">
+          </div>
+          <div class="setting">
+            <label for="brightnessRange">明るさ</label><output id="brightnessValue">100%</output>
+            <input id="brightnessRange" type="range" min="50" max="150" step="5" value="100">
+          </div>
+          <div class="setting">
+            <label for="dividerRange">中央の境界線</label><output id="dividerValue">2 px</output>
+            <input id="dividerRange" type="range" min="0" max="12" step="1" value="2">
+          </div>
+        </div>
+
+        <div class="setting-card">
+          <h2>左画面の位置</h2>
+          <div class="setting">
+            <label for="leftX">左右に移動</label><output id="leftXValue">0</output>
+            <input id="leftX" type="range" min="-30" max="30" step="1" value="0">
+          </div>
+          <div class="setting">
+            <label for="leftY">上下に移動</label><output id="leftYValue">0</output>
+            <input id="leftY" type="range" min="-30" max="30" step="1" value="0">
+          </div>
+        </div>
+
+        <div class="setting-card">
+          <h2>右画面の位置</h2>
+          <div class="setting">
+            <label for="rightX">左右に移動</label><output id="rightXValue">0</output>
+            <input id="rightX" type="range" min="-30" max="30" step="1" value="0">
+          </div>
+          <div class="setting">
+            <label for="rightY">上下に移動</label><output id="rightYValue">0</output>
+            <input id="rightY" type="range" min="-30" max="30" step="1" value="0">
+          </div>
+        </div>
+      </div>
+      <div class="settings-actions">
+        <button id="resetAdjustments">調整を初期化</button>
+        <button id="closeAdjustments">調整を閉じる</button>
+      </div>
+      <p class="note">位置の数値は画面サイズに対する割合です。プラスで右／下、マイナスで左／上へ移動します。</p>
+    </div>
+    <div id="status">YouTube動画のURLを入力してください。</div>
+  </section>
+  <button id="showControls">操作を表示</button>
+
+  <script>
+    let leftPlayer = null;
+    let rightPlayer = null;
+    let apiReady = false;
+    let loadedVideoId = null;
+    let readyPlayers = 0;
+    let audioEnabled = true;
+    let syncTimer = null;
+
+    const $ = (id) => document.getElementById(id);
+    const setStatus = (message) => { $('status').textContent = message; };
+
+    function getVideoId(value) {
+      const raw = value.trim();
+      if (/^[a-zA-Z0-9_-]{11}$/.test(raw)) return raw;
+      try {
+        const url = new URL(raw);
+        if (url.hostname === 'youtu.be' || url.hostname.endsWith('.youtu.be')) {
+          return url.pathname.split('/').filter(Boolean)[0] || null;
+        }
+        if (url.hostname.includes('youtube.com')) {
+          const fromQuery = url.searchParams.get('v');
+          if (fromQuery) return fromQuery;
+          const parts = url.pathname.split('/').filter(Boolean);
+          const marker = parts.findIndex((part) => ['embed', 'shorts', 'live'].includes(part));
+          if (marker >= 0) return parts[marker + 1] || null;
+        }
+      } catch (_) {}
+      return null;
+    }
+
+    function loadVideo() {
+      const id = getVideoId($('youtubeUrl').value);
+      if (!id || !/^[a-zA-Z0-9_-]{11}$/.test(id)) {
+        $('setupMessage').textContent = 'URLを確認してください。YouTubeの動画URLを貼り付けてください。';
+        return;
+      }
+      if (!apiReady) {
+        $('setupMessage').textContent = 'プレイヤーを準備中です。少ししてからもう一度押してください。';
+        return;
+      }
+      loadedVideoId = id;
+      readyPlayers = 0;
+      stopSync();
+      $('setup').style.display = 'none';
+      updateOrientationNotice();
+      $('controls').classList.remove('hidden');
+      $('showControls').style.display = 'none';
+      $('settingsPanel').classList.add('hidden');
+      $('adjustBtn').textContent = '画面調整';
+      setStatus('動画を読み込んでいます…');
+
+      const playerVars = { autoplay: 0, controls: 0, disablekb: 1, fs: 0, playsinline: 1, rel: 0 };
+      if (!leftPlayer) {
+        const makeOptions = (elementId) => ({
+          videoId: id,
+          playerVars,
+          events: { onReady: onPlayerReady, onError: onPlayerError }
+        });
+        leftPlayer = new YT.Player('playerLeft', makeOptions('playerLeft'));
+        rightPlayer = new YT.Player('playerRight', makeOptions('playerRight'));
+      } else {
+        leftPlayer.cueVideoById(id);
+        rightPlayer.cueVideoById(id);
+        readyPlayers = 2;
+        applyAudioSetting();
+        applyVisualSettings();
+        setStatus('準備完了。「再生」を押してください。');
+      }
+    }
+
+    function onPlayerReady() {
+      readyPlayers += 1;
+      applyAudioSetting();
+      applyVisualSettings();
+      if (readyPlayers >= 2) setStatus('準備完了。「再生」を押してください。');
+    }
+
+    function onPlayerError(event) {
+      const code = event && event.data;
+      const message = code === 101 || code === 150
+        ? 'この動画は外部サイトでの再生が許可されていません。別の動画を試してください。'
+        : '動画を再生できませんでした。URLや公開設定を確認してください。';
+      setStatus(message);
+    }
+
+    function applyAudioSetting() {
+      if (!leftPlayer || !rightPlayer) return;
+      if (audioEnabled) { leftPlayer.unMute(); rightPlayer.mute(); }
+      else { leftPlayer.mute(); rightPlayer.mute(); }
+      $('audioBtn').textContent = audioEnabled ? '音声 ON' : '音声 OFF';
+    }
+
+    function playBoth() {
+      if (!leftPlayer || !rightPlayer || readyPlayers < 2) return;
+      try { rightPlayer.seekTo(leftPlayer.getCurrentTime() || 0, true); } catch (_) {}
+      applyAudioSetting();
+      leftPlayer.playVideo();
+      rightPlayer.playVideo();
+      setStatus('左右を再生中（音声は左側のみ）');
+      startSync();
+    }
+
+    function pauseBoth() {
+      if (!leftPlayer || !rightPlayer) return;
+      leftPlayer.pauseVideo(); rightPlayer.pauseVideo();
+      setStatus('一時停止中');
+      stopSync();
+    }
+
+    function seekBoth(offset) {
+      if (!leftPlayer || !rightPlayer || readyPlayers < 2) return;
+      const current = leftPlayer.getCurrentTime() || 0;
+      const duration = leftPlayer.getDuration() || Infinity;
+      const target = Math.max(0, Math.min(duration, current + offset));
+      leftPlayer.seekTo(target, true); rightPlayer.seekTo(target, true);
+    }
+
+    function startSync() {
+      stopSync();
+      syncTimer = setInterval(() => {
+        if (!leftPlayer || !rightPlayer || readyPlayers < 2) return;
+        try {
+          const leftState = leftPlayer.getPlayerState();
+          const rightState = rightPlayer.getPlayerState();
+          if (leftState === YT.PlayerState.PLAYING && rightState !== YT.PlayerState.PLAYING) rightPlayer.playVideo();
+          const leftTime = leftPlayer.getCurrentTime();
+          const rightTime = rightPlayer.getCurrentTime();
+          if (Number.isFinite(leftTime) && Number.isFinite(rightTime) && Math.abs(leftTime - rightTime) > 0.45) {
+            rightPlayer.seekTo(leftTime, true);
+          }
+          if (leftState === YT.PlayerState.PAUSED && rightState === YT.PlayerState.PLAYING) rightPlayer.pauseVideo();
+        } catch (_) {}
+      }, 500);
+    }
+
+    function stopSync() {
+      if (syncTimer) clearInterval(syncTimer);
+      syncTimer = null;
+    }
+
+    function applyVisualSettings() {
+      const zoom = Number($('zoomRange').value) / 100;
+      const brightness = $('brightnessRange').value + '%';
+      const divider = Number($('dividerRange').value);
+      $('playerLeft').style.setProperty('--zoom', zoom);
+      $('playerRight').style.setProperty('--zoom', zoom);
+      $('playerLeft').style.setProperty('--brightness', brightness);
+      $('playerRight').style.setProperty('--brightness', brightness);
+      $('centerDivider').style.width = divider + 'px';
+      $('zoomValue').textContent = $('zoomRange').value + '%';
+      $('brightnessValue').textContent = brightness;
+      $('dividerValue').textContent = divider + ' px';
+
+      [['leftX','leftY','playerLeft'], ['rightX','rightY','playerRight']].forEach(([xId, yId, playerId]) => {
+        const x = Number($(xId).value);
+        const y = Number($(yId).value);
+        $(playerId).style.setProperty('--pan-x', x + '%');
+        $(playerId).style.setProperty('--pan-y', y + '%');
+        $(xId + 'Value').textContent = (x > 0 ? '+' : '') + x;
+        $(yId + 'Value').textContent = (y > 0 ? '+' : '') + y;
+      });
+    }
+
+    function resetAdjustments() {
+      $('zoomRange').value = 100;
+      $('brightnessRange').value = 100;
+      $('dividerRange').value = 2;
+      ['leftX','leftY','rightX','rightY'].forEach((id) => { $(id).value = 0; });
+      applyVisualSettings();
+    }
+
+    function toggleSettings(forceOpen) {
+      const panel = $('settingsPanel');
+      const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : panel.classList.contains('hidden');
+      panel.classList.toggle('hidden', !shouldOpen);
+      $('adjustBtn').textContent = shouldOpen ? '調整を閉じる' : '画面調整';
+    }
+
+    $('loadBtn').addEventListener('click', loadVideo);
+    $('youtubeUrl').addEventListener('keydown', (event) => { if (event.key === 'Enter') loadVideo(); });
+    $('playBtn').addEventListener('click', playBoth);
+    $('pauseBtn').addEventListener('click', pauseBoth);
+    $('backBtn').addEventListener('click', () => seekBoth(-10));
+    $('forwardBtn').addEventListener('click', () => seekBoth(10));
+    $('audioBtn').addEventListener('click', () => { audioEnabled = !audioEnabled; applyAudioSetting(); });
+    $('adjustBtn').addEventListener('click', () => toggleSettings());
+    $('closeAdjustments').addEventListener('click', () => toggleSettings(false));
+    $('resetAdjustments').addEventListener('click', resetAdjustments);
+    ['zoomRange','brightnessRange','dividerRange','leftX','leftY','rightX','rightY'].forEach((id) => {
+      $(id).addEventListener('input', applyVisualSettings);
+    });
+    $('hideBtn').addEventListener('click', () => {
+      $('controls').classList.add('hidden');
+      $('showControls').style.display = 'block';
+    });
+    $('showControls').addEventListener('click', () => {
+      $('controls').classList.remove('hidden');
+      $('showControls').style.display = 'none';
+    });
+
+    function updateOrientationNotice() {
+      const loaded = $('setup').style.display === 'none';
+      $('rotateNotice').classList.toggle('active', loaded && window.matchMedia('(orientation: portrait)').matches);
+    }
+    window.addEventListener('orientationchange', updateOrientationNotice);
+    window.addEventListener('resize', updateOrientationNotice);
+
+    applyVisualSettings();
+    window.onYouTubeIframeAPIReady = function () { apiReady = true; };
+    const tag = document.createElement('script');
+    tag.src = 'https://www.youtube.com/iframe_api';
+    document.head.appendChild(tag);
+  </script>
+</body>
+</html>
