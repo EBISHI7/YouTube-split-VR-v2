@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <meta name="theme-color" content="#000000">
-  <title>YouTube Split View VR</title>
+  <title>YouTube Split View VR Ver.4</title>
   <style>
     :root { color-scheme: dark; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
     * { box-sizing: border-box; }
@@ -30,7 +30,21 @@
       width: min(94vw, 760px); border: 1px solid #555; border-radius: 16px;
       background: rgba(20,20,20,.97); box-shadow: 0 8px 30px rgba(0,0,0,.5);
     }
-    #setup { top: 50%; transform: translate(-50%, -50%); padding: 18px; }
+    #setup { top: 50%; transform: translate(-50%, -50%); padding: 18px; max-height: 90svh; overflow-y: auto; }
+    .panel-hidden { display: none !important; }
+    #searchQuery { width: 100%; height: 44px; border: 1px solid #666; border-radius: 10px; padding: 0 12px; background: #090909; color: #fff; font-size: 16px; }
+    #searchMessage { margin: 8px 2px; color: #bbb; font-size: 12px; line-height: 1.45; }
+    #searchResults { display: grid; gap: 8px; margin-top: 8px; }
+    .search-result { display: flex; gap: 9px; width: 100%; min-height: 82px; padding: 7px; text-align: left; background: #101010; border: 1px solid #444; border-radius: 10px; }
+    .search-result img { width: 116px; height: 65px; object-fit: cover; flex: 0 0 auto; border-radius: 6px; background: #222; }
+    .search-result .result-copy { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+    .search-result .result-title { color: #fff; font-size: 12px; line-height: 1.35; font-weight: 700; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .search-result .result-channel { color: #aaa; font-size: 10px; }
+    #apiKeyDetails { margin-top: 10px; padding: 9px; border: 1px solid #444; border-radius: 10px; background: #101010; }
+    #apiKeyDetails summary { cursor: pointer; font-size: 12px; font-weight: 650; }
+    #apiKeyInput { width: 100%; height: 40px; margin-top: 9px; padding: 0 10px; border: 1px solid #555; border-radius: 8px; background: #050505; color: #fff; }
+    #urlPanel { margin-top: 8px; }
+    #urlPanel .row { margin-top: 8px; }
     h1 { font-size: 20px; margin: 0 0 8px; }
     p { color: #c9c9c9; font-size: 13px; line-height: 1.55; margin: 0 0 13px; }
     #youtubeUrl {
@@ -113,17 +127,40 @@
   </div>
 
   <section id="setup">
-    <h1>YouTube Split View VR</h1>
+    <h1>YouTube Split View VR Ver.4</h1>
     <p>同じYouTube動画を左右に並べて表示します。スマホを横向きにしてご利用ください。</p>
-    <input id="youtubeUrl" type="url" inputmode="url" autocomplete="url" placeholder="YouTubeのURLを貼り付け">
-    <div class="row"><button id="loadBtn" class="primary">動画を読み込む</button></div>
-    <p id="setupMessage" style="margin:10px 2px 0">通常の公開動画に対応。再生にはインターネット接続が必要です。</p>
+    <div class="row" style="margin:8px 0">
+      <button id="searchTabBtn" class="primary">YouTube検索</button>
+      <button id="urlTabBtn">URLで読み込む</button>
+    </div>
+    <div id="searchPanel">
+      <input id="searchQuery" type="search" enterkeyhint="search" placeholder="動画名・キーワードで検索">
+      <div class="row"><button id="searchGoBtn" class="primary">検索</button></div>
+      <div id="searchMessage">アプリ内検索には、初回のみYouTube Data APIキーの設定が必要です。</div>
+      <div id="searchResults" aria-live="polite"></div>
+      <div class="row"><button id="moreResultsBtn" class="panel-hidden">次の検索結果</button></div>
+      <details id="apiKeyDetails">
+        <summary>検索機能の初回設定（APIキー）</summary>
+        <p style="margin:8px 0 4px">Google CloudでYouTube Data API v3を有効にしてAPIキーを作成し、ここに入力してください。キーはこのブラウザ内に保存します。</p>
+        <input id="apiKeyInput" type="password" autocomplete="off" placeholder="YouTube Data APIキー">
+        <div class="row"><button id="saveApiKeyBtn" class="primary">APIキーを保存</button><button id="clearApiKeyBtn">削除</button></div>
+        <p class="note">キーは公開サイト上で使われるため、Google Cloud側でYouTube Data API v3だけに制限し、HTTPリファラーを https://ebishi7.github.io/YouTube-split-VR/* に制限してください。</p>
+        <p class="note"><a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener" style="color:#9bc8ff">YouTube Data API v3を有効にする</a> ／ <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener" style="color:#9bc8ff">APIキーを作成する</a></p>
+      </details>
+    </div>
+    <div id="urlPanel" class="panel-hidden">
+      <input id="youtubeUrl" type="url" inputmode="url" autocomplete="url" placeholder="YouTubeのURLを貼り付け">
+      <div class="row"><button id="loadBtn" class="primary">動画を読み込む</button></div>
+      <p id="setupMessage" style="margin:10px 2px 0">通常の公開動画に対応。再生にはインターネット接続が必要です。</p>
+    </div>
   </section>
 
   <section id="controls" class="hidden" aria-label="再生・画面調整">
     <div class="control-row">
       <button id="playBtn" class="primary">▶ 再生</button>
       <button id="pauseBtn">一時停止</button>
+      <button id="restartBtn">↺ 最初から</button>
+      <button id="searchBtn">動画を検索</button>
       <button id="backBtn">−10秒</button>
       <button id="forwardBtn">＋10秒</button>
       <button id="audioBtn">音声 ON</button>
@@ -220,12 +257,19 @@
         $('setupMessage').textContent = 'URLを確認してください。YouTubeの動画URLを貼り付けてください。';
         return;
       }
+      loadVideoById(id);
+    }
+
+    function loadVideoById(id) {
+      if (!id || !/^[a-zA-Z0-9_-]{11}$/.test(id)) return;
       if (!apiReady) {
         $('setupMessage').textContent = 'プレイヤーを準備中です。少ししてからもう一度押してください。';
+        $('searchMessage').textContent = 'プレイヤーを準備中です。少ししてからもう一度選択してください。';
         return;
       }
       loadedVideoId = id;
-      readyPlayers = 0;
+      $('youtubeUrl').value = 'https://www.youtube.com/watch?v=' + id;
+      readyPlayers = leftPlayer && rightPlayer ? 2 : 0;
       stopSync();
       $('setup').style.display = 'none';
       updateOrientationNotice();
@@ -237,17 +281,18 @@
 
       const playerVars = { autoplay: 0, controls: 0, disablekb: 1, fs: 0, playsinline: 1, rel: 0 };
       if (!leftPlayer) {
-        const makeOptions = (elementId) => ({
+        const makeOptions = () => ({
           videoId: id,
           playerVars,
           events: { onReady: onPlayerReady, onError: onPlayerError }
         });
-        leftPlayer = new YT.Player('playerLeft', makeOptions('playerLeft'));
-        rightPlayer = new YT.Player('playerRight', makeOptions('playerRight'));
+        leftPlayer = new YT.Player('playerLeft', makeOptions());
+        rightPlayer = new YT.Player('playerRight', makeOptions());
       } else {
-        leftPlayer.cueVideoById(id);
-        rightPlayer.cueVideoById(id);
-        readyPlayers = 2;
+        leftPlayer.pauseVideo();
+        rightPlayer.pauseVideo();
+        leftPlayer.cueVideoById({ videoId: id, startSeconds: 0 });
+        rightPlayer.cueVideoById({ videoId: id, startSeconds: 0 });
         applyAudioSetting();
         applyVisualSettings();
         setStatus('準備完了。「再生」を押してください。');
@@ -299,6 +344,129 @@
       const duration = leftPlayer.getDuration() || Infinity;
       const target = Math.max(0, Math.min(duration, current + offset));
       leftPlayer.seekTo(target, true); rightPlayer.seekTo(target, true);
+    }
+
+    function restartBoth() {
+      if (!leftPlayer || !rightPlayer || readyPlayers < 2) {
+        setStatus('先に動画を読み込んでください。');
+        return;
+      }
+      stopSync();
+      try {
+        leftPlayer.pauseVideo();
+        rightPlayer.pauseVideo();
+        leftPlayer.seekTo(0, true);
+        rightPlayer.seekTo(0, true);
+        applyAudioSetting();
+        leftPlayer.playVideo();
+        rightPlayer.playVideo();
+        setStatus('左右を最初から再生しています。広告の有無によって開始タイミングがずれる場合は、もう一度押してください。');
+        startSync();
+      } catch (_) {
+        setStatus('最初から再生できませんでした。少し待ってからもう一度押してください。');
+      }
+    }
+
+    function openSearch() {
+      pauseBoth();
+      $('setup').style.display = 'block';
+      $('controls').classList.add('hidden');
+      $('showControls').style.display = 'none';
+      showSearchTab();
+      updateOrientationNotice();
+      $('searchQuery').focus();
+    }
+
+    function showSearchTab() {
+      $('searchPanel').classList.remove('panel-hidden');
+      $('urlPanel').classList.add('panel-hidden');
+      $('searchTabBtn').classList.add('primary');
+      $('urlTabBtn').classList.remove('primary');
+    }
+
+    function showUrlTab() {
+      $('searchPanel').classList.add('panel-hidden');
+      $('urlPanel').classList.remove('panel-hidden');
+      $('searchTabBtn').classList.remove('primary');
+      $('urlTabBtn').classList.add('primary');
+    }
+
+    let nextSearchPageToken = null;
+    let currentSearchQuery = '';
+
+    function getSavedApiKey() {
+      try { return localStorage.getItem('youtubeSplitVrApiKey') || ''; }
+      catch (_) { return ''; }
+    }
+
+    async function searchYouTube(pageToken) {
+      const query = $('searchQuery').value.trim();
+      const key = getSavedApiKey();
+      if (!key) {
+        $('apiKeyDetails').open = true;
+        $('searchMessage').textContent = '先に「検索機能の初回設定」からAPIキーを保存してください。';
+        return;
+      }
+      if (!query) {
+        $('searchMessage').textContent = '検索したい動画名やキーワードを入力してください。';
+        return;
+      }
+      if (!pageToken) {
+        currentSearchQuery = query;
+        $('searchResults').replaceChildren();
+        nextSearchPageToken = null;
+      }
+      $('searchGoBtn').disabled = true;
+      $('moreResultsBtn').disabled = true;
+      $('searchMessage').textContent = 'YouTubeを検索しています…';
+      try {
+        const endpoint = new URL('https://youtube.googleapis.com/youtube/v3/search');
+        endpoint.search = new URLSearchParams({
+          part: 'snippet', q: currentSearchQuery, type: 'video', maxResults: '10',
+          regionCode: 'JP', relevanceLanguage: 'ja', safeSearch: 'strict', key,
+          ...(pageToken ? { pageToken } : {})
+        }).toString();
+        const response = await fetch(endpoint.toString());
+        const data = await response.json();
+        if (!response.ok) {
+          const reason = data?.error?.errors?.[0]?.reason || '';
+          if (reason === 'quotaExceeded') throw new Error('YouTube APIの本日の検索上限に達しました。明日もう一度試してください。');
+          if (response.status === 403) throw new Error('APIキーを確認してください。YouTube Data API v3の有効化とキーの制限設定が必要です。');
+          throw new Error(data?.error?.message || '検索に失敗しました。');
+        }
+        const items = data.items || [];
+        items.forEach((item) => {
+          const videoId = item?.id?.videoId;
+          if (!videoId) return;
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'search-result';
+          const thumbnail = document.createElement('img');
+          thumbnail.loading = 'lazy';
+          thumbnail.alt = '';
+          thumbnail.src = item.snippet?.thumbnails?.medium?.url || item.snippet?.thumbnails?.default?.url || '';
+          const copy = document.createElement('span');
+          copy.className = 'result-copy';
+          const title = document.createElement('span');
+          title.className = 'result-title';
+          title.textContent = item.snippet?.title || 'タイトル不明';
+          const channel = document.createElement('span');
+          channel.className = 'result-channel';
+          channel.textContent = item.snippet?.channelTitle || '';
+          copy.append(title, channel);
+          button.append(thumbnail, copy);
+          button.addEventListener('click', () => loadVideoById(videoId));
+          $('searchResults').append(button);
+        });
+        nextSearchPageToken = data.nextPageToken || null;
+        $('moreResultsBtn').classList.toggle('panel-hidden', !nextSearchPageToken);
+        $('searchMessage').textContent = items.length ? '検索結果をタップすると左右に読み込みます。' : '検索結果が見つかりませんでした。別のキーワードを試してください。';
+      } catch (error) {
+        $('searchMessage').textContent = error.message || '通信エラーが発生しました。';
+      } finally {
+        $('searchGoBtn').disabled = false;
+        $('moreResultsBtn').disabled = false;
+      }
     }
 
     function startSync() {
@@ -363,9 +531,31 @@
     }
 
     $('loadBtn').addEventListener('click', loadVideo);
+    $('searchTabBtn').addEventListener('click', showSearchTab);
+    $('urlTabBtn').addEventListener('click', showUrlTab);
+    $('searchGoBtn').addEventListener('click', () => searchYouTube(null));
+    $('searchQuery').addEventListener('keydown', (event) => { if (event.key === 'Enter') searchYouTube(null); });
+    $('moreResultsBtn').addEventListener('click', () => { if (nextSearchPageToken) searchYouTube(nextSearchPageToken); });
+    $('saveApiKeyBtn').addEventListener('click', () => {
+      const key = $('apiKeyInput').value.trim();
+      if (!key) { $('searchMessage').textContent = 'APIキーを入力してください。'; return; }
+      try {
+        localStorage.setItem('youtubeSplitVrApiKey', key);
+        $('apiKeyInput').value = '';
+        $('searchMessage').textContent = 'APIキーを保存しました。キーワードを入力して検索できます。';
+        $('apiKeyDetails').open = false;
+      } catch (_) { $('searchMessage').textContent = 'このブラウザでは保存できませんでした。'; }
+    });
+    $('clearApiKeyBtn').addEventListener('click', () => {
+      try { localStorage.removeItem('youtubeSplitVrApiKey'); } catch (_) {}
+      $('apiKeyInput').value = '';
+      $('searchMessage').textContent = '保存したAPIキーを削除しました。';
+    });
     $('youtubeUrl').addEventListener('keydown', (event) => { if (event.key === 'Enter') loadVideo(); });
     $('playBtn').addEventListener('click', playBoth);
     $('pauseBtn').addEventListener('click', pauseBoth);
+    $('restartBtn').addEventListener('click', restartBoth);
+    $('searchBtn').addEventListener('click', openSearch);
     $('backBtn').addEventListener('click', () => seekBoth(-10));
     $('forwardBtn').addEventListener('click', () => seekBoth(10));
     $('audioBtn').addEventListener('click', () => { audioEnabled = !audioEnabled; applyAudioSetting(); });
